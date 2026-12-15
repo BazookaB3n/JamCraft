@@ -1,0 +1,22 @@
+accessWidener	v2	official
+
+# JamCraft streams its own .ogg files onto a Minecraft sound channel, which means reaching
+# the SoundEngine and its ChannelAccess. Both are private implementation details of the
+# client sound stack, so widen them instead of using reflection.
+accessible	field	net/minecraft/client/sounds/SoundManager	soundEngine	Lnet/minecraft/client/sounds/SoundEngine;
+accessible	field	net/minecraft/client/sounds/SoundEngine	channelAccess	Lnet/minecraft/client/sounds/ChannelAccess;
+
+# Reaching the chat component to print client side messages from the mod's own threads.
+accessible	field	net/minecraft/client/gui/Hud	chat	Lnet/minecraft/client/gui/components/ChatComponent;
+
+# Reaching the options list of the sound settings screen, to append JamCraft's volume
+# slider underneath vanilla's sliders (see Screens/SoundOptionsHook).
+accessible	field	net/minecraft/client/gui/screens/options/OptionsSubScreen	list	Lnet/minecraft/client/gui/components/OptionsList;
+
+# Inserting the JamCraft volume slider among the other volume sliders rather than at the end
+# of the list means reordering entries, and the list only hands out a read-only view of them.
+accessible	field	net/minecraft/client/gui/components/AbstractSelectionList	children	Ljava/util/List;
+
+# The row types of that list are protected nested classes, and reordering means naming them.
+accessible	class	net/minecraft/client/gui/components/OptionsList$AbstractEntry
+accessible	class	net/minecraft/client/gui/components/OptionsList$Entry

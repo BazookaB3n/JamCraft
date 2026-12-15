@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "jamcraft",
+	"version": "${version}",
+	"name": "JamCraft",
+	"description": "JamCraft is a mod that allows users to play music directly from their Minecraft client",
+	"authors": ["BazookaB3n"],
+	"credits": ["Anyone who was involved in the development and release of the mod"],
+	"contact": {
+		"sources": "https://github.com/BazookaB3n/JamCraft"
+	},
+	"license": "GPL-3.0-or-later",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.retrotechie.MusicJam.JamCommon"
+		],
+		"client": [
+		]
+	},
+	"accessWidener": "jamcraft.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
