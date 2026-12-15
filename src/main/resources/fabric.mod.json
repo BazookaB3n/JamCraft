@@ -16,6 +16,7 @@
 			"com.retrotechie.MusicJam.JamCommon"
 		],
 		"client": [
+			"com.retrotechie.MusicJam.MainJam"
 		]
 	},
 	"accessWidener": "jamcraft.accesswidener",
@@ -25,3 +26,4 @@
 		"java": ">=25",
 		"fabric-api": "*"
 	}
+}
