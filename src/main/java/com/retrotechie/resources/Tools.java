@@ -10,10 +10,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 
 import com.retrotechie.MusicJam.MainJam;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -145,6 +148,16 @@ public class Tools {
 
 		lines.add(Component.literal(ChatFormatting.DARK_RED + "JamCraft is disabled: " + missingName() + " was not found."));
 
+		//Launchers keep a separate game folder per instance, so which mods folder is meant is not
+		//always obvious. This is the one it actually searched.
+		lines.add(Component.literal(ChatFormatting.GRAY + "Your mods folder is " + ChatFormatting.WHITE + modsFolder()));
+
+		for(String name : List.of(YTDLP_NAME, FFMPEG_NAME)) {
+			for(Path miss : nearMisses(name)) {
+				lines.add(Component.literal(ChatFormatting.GOLD + "Found " + miss.getFileName() + ", but " + whyNot(miss, name) + "."));
+			}
+		}
+
 		if(MainJam.pathToYTDLP == null) {
 			lines.add(Component.literal(ChatFormatting.GRAY + "Put the " + ChatFormatting.WHITE + executableName(YTDLP_NAME)
 					+ ChatFormatting.GRAY + " file in your mods folder, then restart the game."));
@@ -199,27 +212,107 @@ public class Tools {
 			}
 		}
 
+		//No exact name, so take a copy saved under another one. Only the player's own folders are
+		//searched like this, never PATH.
+		for(Path folder : searchFolders()) {
+			for(Path candidate : startingWith(folder, name)) {
+				if(isCopyOf(candidate, name) && usable(candidate)) {
+					return candidate.toAbsolutePath().toString();
+				}
+			}
+		}
+
 		return onPath(name);
+	}
+
+	/**
+	 * True for a program saved under a name other than the plain one: yt-dlp's own releases are
+	 * called yt-dlp_x86.exe, yt-dlp_macos and yt-dlp_linux, a browser saves a second download as
+	 * "yt-dlp (1).exe", and with Windows hiding extensions, renaming a file to yt-dlp.exe really
+	 * makes it yt-dlp.exe.exe.
+	 *
+	 * <p>On Windows only an .exe counts, never a .bat or .cmd, which would be run through a shell.
+	 * Elsewhere the name must have no extension at all, which rules out the archives (.zip,
+	 * .tar.gz) that the programs are also downloaded as.
+	 */
+	private static boolean isCopyOf(Path candidate, String name) {
+		String rest = candidate.getFileName().toString().toLowerCase(Locale.ROOT).substring(name.length());
+		return WINDOWS ? rest.endsWith(".exe") : !rest.contains(".");
+	}
+
+	//Everything in folder whose name starts with name, in a fixed order, or nothing if the folder
+	//does not exist.
+	private static List<Path> startingWith(Path folder, String name) {
+		try (Stream<Path> files = Files.list(folder)) {
+			return files
+					.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).startsWith(name))
+					.sorted()
+					.toList();
+		} catch (IOException e) {
+			return List.of();
+		}
+	}
+
+	//What the player put in place of a program that was not found, so they can be told why not.
+	private static List<Path> nearMisses(String name) {
+		List<Path> misses = new ArrayList<>();
+
+		for(Path folder : searchFolders()) {
+			misses.addAll(startingWith(folder, name));
+		}
+
+		return misses;
+	}
+
+	private static String whyNot(Path miss, String name) {
+		if(Files.isDirectory(miss)) {
+			return "it is a folder. The program is inside it"
+					+ (name.equals(FFMPEG_NAME) ? ", in bin," : "") + " and has to go straight into the mods folder";
+		}
+
+		String file = miss.getFileName().toString().toLowerCase(Locale.ROOT);
+
+		if(file.endsWith(".zip") || file.endsWith(".7z") || file.endsWith(".gz") || file.endsWith(".xz") || file.endsWith(".tar")) {
+			return "it is an archive. Extract " + executableName(name) + " from it into the mods folder";
+		}
+
+		return WINDOWS ? "it is not an .exe" : "it is not something this system can run (expected " + executableName(name) + ")";
 	}
 
 	private static List<Path> searchFolders() {
 		Path gameDir = FabricLoader.getInstance().getGameDir();
 
-		return List.of(
+		return Stream.of(
 				modsFolder(),
+				//The usual place, for when the jar was loaded from somewhere else.
+				gameDir.resolve("mods"),
 				//Where older versions of the mod unpacked their bundled copies, so an existing
 				//install keeps working without the player moving anything.
 				gameDir.resolve("jamcraft"),
-				FabricLoader.getInstance().getConfigDir());
+				FabricLoader.getInstance().getConfigDir())
+				.distinct()
+				.toList();
 	}
 
+	/**
+	 * The folder JamCraft's own jar was loaded from, which is what "the mods folder" means to the
+	 * player. It is not always the game folder's mods: Lunar Client, for one, loads Fabric mods
+	 * from a profile folder of its own. A dev run loads the mod from a folder of classes rather
+	 * than a jar, and gets the game folder's mods instead.
+	 */
 	private static Path modsFolder() {
-		return FabricLoader.getInstance().getGameDir().resolve("mods");
+		return FabricLoader.getInstance().getModContainer(MainJam.MODID)
+				.map(mod -> mod.getOrigin())
+				.filter(origin -> origin.getKind() == ModOrigin.Kind.PATH)
+				.flatMap(origin -> origin.getPaths().stream().filter(Files::isRegularFile).findFirst())
+				.map(jar -> jar.toAbsolutePath().getParent())
+				.orElseGet(() -> FabricLoader.getInstance().getGameDir().resolve("mods"));
 	}
 
-	//Windows needs the extension; everywhere else the bare name is what releases are called.
+	//Windows only runs a program with its extension. Everywhere else the bare name is what
+	//releases are called.
 	private static List<String> fileNames(String name) {
-		return WINDOWS ? List.of(name + ".exe", name) : List.of(name, name + ".exe");
+		return WINDOWS ? List.of(name + ".exe") : List.of(name);
 	}
 
 	private static String executableName(String name) {
@@ -276,7 +369,11 @@ public class Tools {
 
 	private static void report(String name, String found) {
 		if(found == null) {
-			MainJam.LOGGER.warn("{} was not found", name);
+			MainJam.LOGGER.warn("{} was not found. Looked in {}, then PATH.", name, searchFolders());
+
+			for(Path miss : nearMisses(name)) {
+				MainJam.LOGGER.warn("Not using {}: {}", miss, whyNot(miss, name));
+			}
 		} else {
 			MainJam.LOGGER.info("Using {} from {}", name, found);
 		}

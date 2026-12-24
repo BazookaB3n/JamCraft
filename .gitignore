@@ -29,5 +29,6 @@ relay.zip
 #test
 /src/test
 
-
+STREAMING.md
 mm.jar
+/logs
